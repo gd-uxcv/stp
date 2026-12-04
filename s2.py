@@ -88,7 +88,6 @@ def build_m3u(events):
             final_display = display if display else tvg_name
 
             line  = '#EXTINF:-1'
-            line += f' tvg-id="{esc(tvg_id)}"'
             line += f' tvg-name="{esc(tvg_name)}"'
             if logo:
                 line += f' tvg-logo="{esc(logo)}"'
