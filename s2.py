@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""
-racinglap.net streams.json -> M3U playlist
-Handles nested 'channels' array: each channel = one M3U entry
-"""
 
 import json
 import os
@@ -30,29 +26,20 @@ def esc(v):
 
 
 def find_events(data):
-    """Recursively find event objects that contain a 'channels' array."""
     events = []
-
     if isinstance(data, list):
         for item in data:
             events.extend(find_events(item))
         return events
-
     if not isinstance(data, dict):
         return events
-
-    # Is this an event with channels?
     if isinstance(data.get("channels"), list):
         events.append(data)
-        # don't recurse further into this event's channels
         return events
-
-    # Otherwise dive into known containers
     for k in ("streams", "data", "items", "results",
               "events", "matches", "list", "channels"):
         if isinstance(data.get(k), (list, dict)):
             events.extend(find_events(data[k]))
-
     return events
 
 
@@ -60,7 +47,6 @@ def build_m3u(events):
     lines = ["#EXTM3U"]
 
     for ev in events:
-        # --- event-level metadata ---
         series_name = ""
         series = ev.get("series")
         if isinstance(series, dict):
@@ -73,13 +59,11 @@ def build_m3u(events):
 
         group_title = series_name if series_name else "Sports"
 
-        # display: "Formula 1 - Abu Dhabi Grand Prix | Practice 3"
         parts = [p for p in (series_name, weekend) if p]
-        display_base = " - ".join(parts)
+        display = " - ".join(parts)
         if session:
-            display_base += (" | " if display_base else "") + session
+            display += (" | " if display else "") + session
 
-        # --- each channel = one entry ---
         for ch in ev.get("channels", []):
             if not isinstance(ch, dict):
                 continue
@@ -88,7 +72,6 @@ def build_m3u(events):
             ch_lang = pick(ch, ["language", "lang", "audio"], "").strip()
             embed   = pick(ch, ["embed", "embed_url", "url", "stream", "link"], "").strip()
 
-            # fall back to backups[] if no embed
             if not embed:
                 backups = ch.get("backups")
                 if isinstance(backups, list) and backups:
@@ -97,20 +80,12 @@ def build_m3u(events):
             if not embed:
                 continue
 
-            # tvg-id = channel name, tvg-name = channel name
             tvg_id   = ch_name or "Channel"
-            tvg_name = ch_name or tvg_id
-            if ch_lang:
-                tvg_name = f"{ch_name} ({ch_lang})" if ch_name else ch_lang
+            tvg_name = f"{ch_name} ({ch_lang})" if (ch_name and ch_lang) else (ch_name or tvg_id)
 
             logo = pick(ch, ["logo", "image", "thumbnail", "icon"], "").strip()
 
-            # display: "Formula 1 - Abu Dhabi GP | Practice 3 — F1 TV"
-            display = display_base
-            if ch_name:
-                display = (display + " — " + ch_name) if display else ch_name
-            if not display:
-                display = tvg_name
+            final_display = display if display else tvg_name
 
             line  = '#EXTINF:-1'
             line += f' tvg-id="{esc(tvg_id)}"'
@@ -118,7 +93,7 @@ def build_m3u(events):
             if logo:
                 line += f' tvg-logo="{esc(logo)}"'
             line += f' group-title="{esc(group_title)}"'
-            line += "," + display
+            line += "," + final_display
 
             lines.append(line)
             lines.append(embed)
@@ -144,7 +119,6 @@ def main():
     events  = find_events(data) if data else []
     content = build_m3u(events)
 
-    # save only if we actually got entries
     if "#EXTINF" in content:
         try:
             with open(SAVE_PATH, "w", encoding="utf-8") as f:
