@@ -102,7 +102,7 @@ def build_m3u(streams):
         line += f' tvg-name="{esc(tvg_name)}"'
         if logo:
             line += f' tvg-logo="{esc(logo)}"'
-        line += f' group-title="{esc(group_title)}"'
+        line += f' group-title="formula 1"'
         line += "," + display
 
         lines.append(line)
