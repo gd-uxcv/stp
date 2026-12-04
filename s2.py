@@ -16,8 +16,8 @@ USER_AGENT = (
 def pick(d, keys, default=""):
     for k in keys:
         v = d.get(k) if isinstance(d, dict) else None
-        if v is not None and str(v) != "":
-            return str(v)
+        if v is not None and str(v).strip() != "":
+            return str(v).strip()
     return default
 
 
@@ -47,30 +47,40 @@ def build_m3u(events):
     lines = ["#EXTM3U"]
 
     for ev in events:
+        # ---- series ----
         series_name = ""
         series = ev.get("series")
         if isinstance(series, dict):
-            series_name = pick(series, ["name", "key"], "").strip()
+            series_name = pick(series, ["name", "key"], "")
         elif isinstance(series, str):
             series_name = series.strip()
 
-        weekend = pick(ev, ["weekend", "event", "race", "grand_prix"], "").strip()
-        session = pick(ev, ["session", "practice", "type"], "").strip()
+        # ---- weekend ----
+        weekend = pick(ev, ["weekend", "event", "race", "grand_prix"], "")
+
+        # ---- session: session -> practice -> type ----
+        session = pick(ev, ["session", "practice", "type"], "")
 
         group_title = series_name if series_name else "Sports"
 
+        # ---- display: "Formula 1 vs Abu Dhabi Grand Prix | Practice 3" ----
         parts = [p for p in (series_name, weekend) if p]
-        display = " - ".join(parts)
-        if session:
-            display += (" | " if display else "") + session
+        display = " vs ".join(parts)
 
+        if session:
+            if display:
+                display += " | " + session
+            else:
+                display = session
+
+        # ---- channel loop ----
         for ch in ev.get("channels", []):
             if not isinstance(ch, dict):
                 continue
 
-            ch_name = pick(ch, ["name", "title"], "").strip()
-            ch_lang = pick(ch, ["language", "lang", "audio"], "").strip()
-            embed   = pick(ch, ["embed", "embed_url", "url", "stream", "link"], "").strip()
+            ch_name = pick(ch, ["name", "title"], "")
+            ch_lang = pick(ch, ["language", "lang", "audio"], "")
+            embed   = pick(ch, ["embed", "embed_url", "url", "stream", "link"], "")
 
             if not embed:
                 backups = ch.get("backups")
@@ -83,11 +93,12 @@ def build_m3u(events):
             tvg_id   = ch_name or "Channel"
             tvg_name = f"{ch_name} ({ch_lang})" if (ch_name and ch_lang) else (ch_name or tvg_id)
 
-            logo = pick(ch, ["logo", "image", "thumbnail", "icon"], "").strip()
+            logo = pick(ch, ["logo", "image", "thumbnail", "icon"], "")
 
             final_display = display if display else tvg_name
 
             line  = '#EXTINF:-1'
+            line += f' tvg-id="{esc(tvg_id)}"'
             line += f' tvg-name="{esc(tvg_name)}"'
             if logo:
                 line += f' tvg-logo="{esc(logo)}"'
@@ -112,10 +123,18 @@ def fetch_json(url):
 def main():
     try:
         data = fetch_json(API_URL)
-    except Exception:
+    except Exception as e:
+        print(f"ERROR: {e}", file=sys.stderr)
         data = None
 
     events  = find_events(data) if data else []
+
+    # DEBUG (temporary) - remove after fixing
+    print(f"DEBUG: total events = {len(events)}", file=sys.stderr)
+    for ev in events[:3]:
+        print(f"DEBUG event: series={ev.get('series')}, weekend={ev.get('weekend')}, "
+              f"session={ev.get('session')!r}, type={ev.get('type')!r}", file=sys.stderr)
+
     content = build_m3u(events)
 
     if "#EXTINF" in content:
